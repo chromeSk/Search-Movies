@@ -9,10 +9,18 @@ const input = document.querySelector('.search-input')
 const title = document.querySelector('.seaction-title')
 const toggleBtn = document.querySelector('.btn-watchlist-toggle')
 const counter = document.querySelector('.counter')
+const pagination = document.querySelector('.pagination')
+const modal = document.querySelector('.modal');
+const modalBody = document.querySelector('.modal__body');
+const modalClose = document.querySelector('.modal__close');
+const modalOverlay = document.querySelector('.modal__overlay');
 
 let watchlist = JSON.parse(localStorage.getItem('watchlist')) || []
 let currentMovies = []
 let currentMode = 'browse' 
+let currentPage = 1
+let totalPages = 1
+let currentQuery = ""
 
 function saveWatchlist() {
     localStorage.setItem('watchlist', JSON.stringify(watchlist))
@@ -21,6 +29,17 @@ function saveWatchlist() {
 function isInWatchlist(movieId) {
     return watchlist.some((movie) => movie.id == movieId)
 }
+
+function openModal() {
+    modal.classList.remove('hidden')
+    document.body.style.overflow = 'hidden'
+}
+function closeModal() {
+    modal.classList.add('hidden')
+    modalBody.innerHTML = ''
+    document.body.style.overflow = 'hidden'
+}
+
 
 function toggleWatchlist(movie) {
     if (isInWatchlist(movie.id)) {
@@ -46,7 +65,7 @@ async function fetchMovies(url) {
         throw new Error(`Помилка сервера: ${response.status}`)
     }
     const data = await response.json()
-    return data.results
+    return data
 
 }
 
@@ -59,6 +78,24 @@ function showEmpty() {
 function showError(message) {
     container.innerHTML = `<p class="status status--error">${message}</p>`
 } 
+
+function renderPagination() {
+    console.log(currentMode);
+    if (currentMode == 'watchlist' || totalPages <= 1) {
+        pagination.innerHTML = ''
+        
+        
+        return
+    }
+
+    const maxPage = Math.min(totalPages, 500)
+
+    pagination.innerHTML = `
+    <button class="page-btn" data-page="${currentPage-1}" ${currentPage==1? 'disabled' : ''}>Назад</button>
+    <span class="page-info">Сторінка ${currentPage} з ${maxPage}</span>
+    <button class="page-btn" data-page="${currentPage+1}" ${currentPage==maxPage? 'disabled' : ''}>Вперед</button>
+    `
+}
 
 function renderMovies(movies) {
     currentMovies = movies
@@ -85,24 +122,32 @@ function renderMovies(movies) {
     container.innerHTML = tags.join('')
 }
 
-async function getPopular() {
+async function getPopular(page=1) {
     showLoading()
+    currentQuery = ""
+    currentPage = page
     try {
-        let link = `${BASE_URL}/movie/popular?api_key=${API_KEY}&language=uk-UA`
+        let link = `${BASE_URL}/movie/popular?api_key=${API_KEY}&language=uk-UA&page=${page}`
         let films = await fetchMovies(link)
-        renderMovies(films)
+        totalPages = films.total_pages
+        renderMovies(films.results)
+        renderPagination()
     } catch (error) {
         showError('Не вдалося завантажити фільми')
     }
 }
 
-async function searchMovies(name) {
+async function searchMovies(name, page=1) {
     title.innerHTML = `Результат пошуку: ${name}`
     showLoading()
+    currentQuery = name
+    currentPage = page
     try {
-        let link = `${BASE_URL}/search/movie?api_key=${API_KEY}&query=${encodeURIComponent(name)}&language=uk-UA&page=1`
+        let link = `${BASE_URL}/search/movie?api_key=${API_KEY}&query=${encodeURIComponent(name)}&language=uk-UA&page=${page}`
         let films = await fetchMovies(link)
-        renderMovies(films)
+        totalPages = films.total_pages
+        renderMovies(films.results)
+        renderPagination()
     } catch (error) {
        showError('Помилка під час пошуку') 
     }
@@ -127,13 +172,14 @@ container.addEventListener('click', (e) => {
     if (!movie) return
 
     toggleWatchlist(movie)
-    updateCounter()
+    
 
     if (currentMode == 'watchlist') {
         renderMovies(watchlist)
     } else {
         renderMovies(currentMovies)
     }
+    updateCounter()
 })
 
 toggleBtn.addEventListener('click', () => {
@@ -149,7 +195,32 @@ toggleBtn.addEventListener('click', () => {
         toggleBtn.classList.add('btn-watchlit-toggle-active')
         title.innerHTML = `Мій список <span class="counter">${watchlist.length}</span>`
         renderMovies(watchlist)
+        renderPagination()
     }
 })
+
+pagination.addEventListener('click', (e) => {
+    let btn = e.target.closest('.page-btn')
+    if (!btn || btn.disabled == true) {
+        return
+    }
+
+    const page = +btn.dataset.page
+    if (currentQuery) {
+        searchMovies(currentQuery, page) 
+    } else {
+        getPopular(page)
+    }
+})
+
+modalClose.addEventListener('click', closeModal)
+modalOverlay.addEventListener('click', closeModal)
+document.addEventListener('keydown', (e) => {
+    if (e.key == 'Escape') {
+        closeModal()
+    }
+})
+
+
 getPopular()
 updateCounter()
